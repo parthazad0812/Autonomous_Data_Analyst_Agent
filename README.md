@@ -52,3 +52,63 @@ make frontend
 5. The **Statistician** validates hypotheses with rigorous statistical tests.
 6. The **Visualizer** generates matplotlib/seaborn charts and saves them to MinIO.
 7. The **Reporter** synthesizes all findings into a final, readable markdown report.
+
+## 🧪 Code Improvement Studio
+
+A separate feature (sidebar → **Code Studio**, route `/code-studio`) that improves a single uploaded source file
+(`.py`, `.js`, `.mjs`, `.cjs`, `.ts`, ≤ 512 KB / 4000 lines) through **exactly three automatic iterations**, guided by
+your task prompt plus optional **technical** and **analytical methodology** constraints. It has its own LangGraph
+workflow, state, tables, API and WebSocket stream; the six-agent analysis pipeline is not invoked or modified.
+
+**Workflow:** validate input → inspect environment → select capabilities → assess original (baseline run) →
+iteration 1 → 2 → 3 → final comparative assessment → adaptive report → finalize.
+
+* **Self-healing validation:** every generated version gets up to 3 sandbox attempts (max 9 per session). Code
+  defects (syntax, runtime error, failing tests, type-check regression, unusable model output) are diagnosed and sent
+  back to the model; unresolved errors are carried into the next iteration as a priority. Environment problems
+  (missing dependency, missing input file, network/filesystem restriction, resource limit) are reported as such and
+  do not consume repair attempts.
+* **Six separate check categories:** syntax · static type check (pyright / `tsc --strict`) · lint (ruff / ESLint) ·
+  the file's own tests (pytest / `node:test`) · runtime execution · analytical correctness (qualitative). A version
+  is "passed" only when syntax, runtime and tests pass and type errors did not increase.
+* **Measured history:** original + 3 versions, per-iteration and overall diffs, measured vs model-described change
+  records, every attempt with stdout/stderr, and a measured metrics table (complexity, lint, type errors, duplication,
+  runtime, peak memory). Unmeasurable values are shown as *unavailable*, never estimated.
+* **Report:** 13-section PDF/Markdown report adapted to the code's domain (data analysis, ML, backend, algorithm,
+  general), with charts drawn from measured data and future recommendations kept separate from implemented changes.
+
+### Sandbox (required for runtime validation)
+
+Uploaded and generated code is untrusted and **only ever executes inside a disposable Docker container**:
+no network, read-only root filesystem, 256 MB `/tmp`, non-root user, all capabilities dropped,
+`no-new-privileges`, CPU / memory / PID limits, and a fixed pre-installed library allowlist (no installs at runtime).
+
+```bash
+# from autonomous_data_analyst_agent/backend — build once (≈1.4 GB)
+docker build -t ada-code-sandbox:1.0 code_sandbox
+alembic upgrade head          # creates the code_improvement_* tables
+```
+
+If Docker or the image is unavailable, sessions still run, but runtime/type checks are reported as
+**unavailable** and the final status is `execution_unavailable` — code is never run on the host.
+
+### API
+
+| Method | Path (prefix `/api/v1/code-improvement`) | Purpose |
+|---|---|---|
+| POST | `/upload` | multipart `file`, `task_prompt`, `technical_methodology`, `analytical_methodology` |
+| GET | `/sessions`, `/{id}` | list / detail (status, environment, capabilities, metrics) |
+| POST | `/{id}/start` | run the three iterations in the background |
+| GET | `/{id}/iterations`, `/{id}/versions`, `/{id}/history` | attempts & checks, sources, diffs & change records |
+| GET | `/{id}/report`, `/{id}/report/pdf` | report content / PDF download |
+| POST | `/{id}/report/regenerate` | rebuild the report from stored records |
+| GET | `/{id}/download/{original\|v1\|v2\|v3\|final}` | download a version |
+| DELETE | `/{id}` | delete session and artifacts |
+| WS | `/ws/code-improvement/{id}?token=<JWT>` | live events (owner only) |
+
+### Tests
+
+```bash
+cd backend && pytest tests/ -v          # Docker-dependent tests skip automatically without the sandbox image
+cd frontend && npm test                 # Vitest + Testing Library
+```

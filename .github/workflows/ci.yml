@@ -27,6 +27,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Build Code Improvement sandbox image
+        run: |
+          cd backend
+          docker build -t ada-code-sandbox:1.0 code_sandbox
+
       - name: Run Pytest Suite
         run: |
           cd backend
@@ -56,6 +61,11 @@ jobs:
         run: |
           cd frontend
           npx tsc --noEmit
+
+      - name: Run Frontend Unit Tests
+        run: |
+          cd frontend
+          npm test
 
       - name: Run Next.js Build
         run: |
