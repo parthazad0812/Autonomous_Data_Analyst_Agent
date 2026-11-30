@@ -3,6 +3,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import { useState, useMemo } from "react";
 import { Download, FileText, Printer, ChevronRight } from "lucide-react";
 import { motion } from "framer-motion";
@@ -122,7 +123,9 @@ export function ReportViewer({
       >
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeRaw]}
+          // rehype-raw renders HTML embedded in the report; rehype-sanitize then drops unknown or unsafe
+          // tags (e.g. a stray "<group>" or an onerror handler) before React sees them.
+          rehypePlugins={[rehypeRaw, rehypeSanitize]}
           components={{
             h1: ({ children }) => (
               <h1 className="text-3xl font-bold tracking-tight text-white mb-6 pb-4 border-b border-white/10">

@@ -227,6 +227,19 @@ def _reject(d: dict, reason: str, raw: dict | None = None) -> dict:
     return d
 
 
+def _group_example(method: Method, schema: list[dict]) -> str:
+    """An example request built from the real columns, e.g. ' (e.g. "Mann-Whitney U test of salary by gender")'."""
+    lo, hi = method.needs.group_levels
+    value = next((c["name"] for c in schema if is_numeric(c) and not is_categorical(c)), None) \
+        or next((c["name"] for c in schema if is_numeric(c)), None)
+    groups = [c for c in schema if is_categorical(c) and c["name"] != value]
+    fitting = [c for c in groups if c["unique_count"] >= lo and (hi is None or c["unique_count"] <= hi)]
+    group = (fitting or groups or [None])[0]
+    if not value or not group:
+        return ""
+    return f' (e.g. "{method.label} of {value} by {group["name"]}")'
+
+
 def _suggest(method: Method) -> str:
     alt = BY_KEY.get(method.alternative or "")
     return f" Use {alt.label} instead." if alt else ""
@@ -312,7 +325,7 @@ def validate_one(raw: dict, schema: list[dict], field_agent: str | None = None) 
                 columns.remove(group)
                 d["notes"].append(f"'{group['name']}' used as the grouping column")
     if needs.group == "required" and group is None:
-        return reject(f"{method.label} needs a grouping column (e.g. \"{method.label} of <value> by <group>\").")
+        return reject(f"{method.label} needs a value column and a grouping column{_group_example(method, schema)}.")
 
     # date/time column
     if needs.datetime and dt is None:

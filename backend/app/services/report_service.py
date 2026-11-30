@@ -238,6 +238,7 @@ def generate_pdf(
 
     def safe_inline(text: str) -> str:
         """Apply inline markdown formatting safely for ReportLab."""
+        text = re.sub(r"\\([<>])", r"\1", text)  # Markdown escapes such as "\<group>" print as plain "<group>"
         text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         # Bold
         text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)

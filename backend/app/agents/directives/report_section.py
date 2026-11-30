@@ -25,7 +25,10 @@ _STAT_KEYS = ("test_statistic", "statistic", "p_value", "pvalue", "effect_size",
 
 def _cell(text: str, limit: int = 220) -> str:
     t = re.sub(r"\s+", " ", str(text or "")).strip().replace("|", "/")
-    return t if len(t) <= limit else t[: limit - 1] + "…"
+    t = t if len(t) <= limit else t[: limit - 1] + "…"
+    # Backslash-escape anything tag-like ("<group>", "</b>", "<!--") so viewers that render raw HTML
+    # show it as text; comparisons such as "p < 0.05" are not tag-like and stay as they are.
+    return re.sub(r"<(?=[A-Za-z/!?])", r"\\<", t)
 
 
 def _fmt(v) -> str:

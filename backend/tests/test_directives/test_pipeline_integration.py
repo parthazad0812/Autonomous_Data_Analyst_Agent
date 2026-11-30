@@ -251,6 +251,21 @@ def _pdf_text(pdf: bytes) -> str:
     return "".join(out)
 
 
+def test_section_escapes_tag_like_text_but_not_comparisons():
+    d = directive("D1", "eda", None, validation="best_effort", source_text="plot <group> vs </b> where p < 0.05",
+                  outcome="rejected", reason="x")
+    section = build_section([d])
+    assert r"plot \<group> vs \</b> where p < 0.05" in section
+
+
+def test_pdf_prints_escaped_tags_as_plain_text():
+    md = "# R\n\n| # | Request |\n|---|---|\n| D1 | t-test of \\<value> by \\<group> |\n"
+    text = _pdf_text(generate_pdf(md, title="T", filename="f.csv"))
+    printed = "".join(re.findall(r"\((.*?)\) Tj", text))  # ReportLab splits runs at entities
+    assert "t-test of <value> by <group>" in printed
+    assert "\\<" not in text
+
+
 def test_pdf_renders_markdown_tables_as_tables():
     md = ("# Report\n\n## Requested Analyses\n\n| # | Request | Status |\n|---|---|---|\n"
           "| D1 | Mann-Whitney of salary | Fulfilled |\n| D2 | t-test | Rejected |\n\nAfter the table.\n")

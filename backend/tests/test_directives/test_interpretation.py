@@ -172,6 +172,13 @@ def test_rejections_keep_the_requested_columns_and_label_for_display():
     assert describe(model, with_text=False) == "Model training"
 
 
+def test_missing_group_message_uses_real_columns_and_no_angle_brackets():
+    d = _one({"method": "independent_t_test", "columns": ["salary"]})  # no grouping column given
+    assert d["validation"] == "rejected"
+    assert 'e.g. "Independent t-test of salary by gender"' in d["reason"]  # gender has exactly 2 groups
+    assert "<" not in d["reason"] and ">" not in d["reason"]
+
+
 def test_numeric_method_on_text_column_is_rejected():
     d = _one({"method": "violin_plot", "columns": ["department"]})
     assert d["validation"] == "rejected" and "text" in d["reason"]
