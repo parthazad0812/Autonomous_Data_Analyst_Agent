@@ -25,8 +25,8 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.config import settings
 from app.core.logging import configure_logging, get_logger
-from app.api.routes import auth, upload, analysis
-from app.api import websocket
+from app.api.routes import auth, upload, analysis, code_improvement
+from app.api import websocket, code_improvement_ws
 
 log = get_logger(__name__)
 
@@ -191,6 +191,9 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(upload.router, prefix="/api/v1")
 app.include_router(analysis.router, prefix="/api/v1")
 app.include_router(websocket.router)  # WS at /ws/analysis/{session_id}
+# Code Improvement Studio (independent feature): REST + WS at /ws/code-improvement/{session_id}
+app.include_router(code_improvement.router, prefix="/api/v1")
+app.include_router(code_improvement_ws.router)
 
 
 # ── Health checks ─────────────────────────────────────────────────────────────

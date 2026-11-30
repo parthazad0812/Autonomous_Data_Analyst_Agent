@@ -48,6 +48,20 @@ class Settings(BaseSettings):
     sandbox_memory_limit_mb: int = 2048
     sandbox_cpu_limit: int = 2
 
+    # ── Code Improvement Studio ──────────────────────────────────────────────
+    code_improvement_max_file_kb: int = 512
+    code_improvement_max_lines: int = 4000
+    code_improvement_max_text_chars: int = 4000   # task prompt / each methodology field
+    code_improvement_stale_minutes: int = 20      # running session without updates -> interrupted
+    code_improvement_llm_timeout_seconds: int = 180  # per provider call; a hung model fails over to the next
+    # Untrusted code only ever runs inside this Docker image (see backend/code_sandbox/).
+    sandbox_enabled: bool = True
+    sandbox_image: str = "ada-code-sandbox:1.0"
+    sandbox_timeout_seconds: int = 60             # user program runtime limit per attempt
+    code_sandbox_memory_mb: int = 768
+    code_sandbox_cpus: float = 1.0
+    code_sandbox_max_concurrent: int = 2
+
     # ── Rate Limiting ────────────────────────────────────────────────────────
     rate_limit_analysis: str = "10/hour"    # POST /analysis/{id}/start
     rate_limit_upload: str = "20/hour"      # POST /upload

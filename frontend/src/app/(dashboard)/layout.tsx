@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
-import { Brain, LayoutDashboard, Settings, LogOut, PlusCircle, Menu, X } from "lucide-react";
+import { Brain, LayoutDashboard, Settings, LogOut, PlusCircle, Menu, X, Code2 } from "lucide-react";
 import { ToastContainer } from "@/components/toast";
 import { useToastManager, _registerToastDispatcher } from "@/hooks/use-toast";
 
@@ -36,6 +36,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const navItems = [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+    { href: "/code-studio", label: "Code Studio", icon: Code2 },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
 

@@ -68,6 +68,9 @@
 #  Step 3: Run database migrations
 #    alembic upgrade head
 #
+#  Step 3b (Code Improvement Studio): build the code sandbox image once
+#    docker build -t ada-code-sandbox:1.0 code_sandbox
+#
 #  Step 4: Start the API server (with hot-reload)
 #    uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 #
