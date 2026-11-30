@@ -13,6 +13,8 @@ from app.agents.utils import make_step_record, parse_findings_from_output, norma
 from app.agents.prompts.viz_prompt import VIZ_SYSTEM, VIZ_USER_TEMPLATE
 from app.agents.tools.code_executor import execute_python
 from app.agents.tools.data_tools import upload_chart_to_minio
+from app.agents.directives.compliance import enforce, failed_outcomes, outcome_note, state_update, step_data
+from app.agents.directives.prompting import directives_for, required_block
 
 
 def _link_charts_to_findings(findings: list[FindingRecord], uploaded_paths: list[str]) -> list[FindingRecord]:
@@ -56,6 +58,22 @@ def visualizer_node(state: AnalysisState) -> AnalysisState:
     dataset_path = state.get("_local_dataset_path", "")
     charts_dir = state.get("_charts_dir", "")
     session_id = state["session_id"]
+    directives = state.get("directives") or []
+    scope = state.get("directive_scope", "augment")
+
+    if scope == "only" and directives and not directives_for(directives, agent_name):
+        step = make_step_record(
+            agent_name=agent_name,
+            step_index=step_index,
+            status="skipped",
+            message="Skipped: only the requested analyses were asked for, and none are charts",
+            duration_seconds=0.0,
+        )
+        return {
+            **state,
+            "current_agent": "reporter",
+            "step_records": state.get("step_records", []) + [step],
+        }
 
     # Build a clear findings summary for the LLM
     all_findings = state.get("findings", [])
@@ -70,7 +88,7 @@ def visualizer_node(state: AnalysisState) -> AnalysisState:
             text_cols=profile.get("text_cols", []),
             findings_summary=findings_summary or "No prior findings; create exploratory charts.",
             user_query=state.get("user_query", ""),
-        )
+        ) + required_block(directives, agent_name, scope)
 
         llm = get_llm()
         messages = [
@@ -93,6 +111,7 @@ def visualizer_node(state: AnalysisState) -> AnalysisState:
                 session_id=session_id,
                 charts_dir=charts_dir,
                 timeout=120,
+                dataset_filename=state.get("dataset_filename"),
             )
 
             if exec_result["success"]:
@@ -109,6 +128,18 @@ def visualizer_node(state: AnalysisState) -> AnalysisState:
                 )
                 messages.append(HumanMessage(content=fix_prompt))
 
+        enforced = enforce(
+            agent=agent_name, directives=directives, llm=llm, messages=messages,
+            response=response, code=code, exec_result=exec_result,
+            execute=lambda c: execute_python(
+                code=c, dataset_local_path=dataset_path, session_id=session_id, charts_dir=charts_dir,
+                timeout=120, dataset_filename=state.get("dataset_filename"),
+            ),
+            parse=lambda r: [normalise_finding(f, agent_name, i + 1)
+                             for i, f in enumerate(parse_findings_from_output(r["stdout"]))],
+        )
+        code, exec_result, outcomes = enforced.code, enforced.exec_result, enforced.outcomes
+
         # Upload any chart files to MinIO
         uploaded_paths: list[str] = []
         for chart_file in exec_result.get("chart_files", []):
@@ -120,20 +151,18 @@ def visualizer_node(state: AnalysisState) -> AnalysisState:
                     pass  # Don't fail the whole agent for a bad chart
 
         # Parse visualization findings
-        raw_findings = parse_findings_from_output(exec_result["stdout"])
-        new_findings = [normalise_finding(f, agent_name, i + 1) for i, f in enumerate(raw_findings)]
-        new_findings = _link_charts_to_findings(new_findings, uploaded_paths)
+        new_findings = _link_charts_to_findings(enforced.findings, uploaded_paths)
 
         step = make_step_record(
             agent_name=agent_name,
             step_index=step_index,
             status="completed" if exec_result["success"] else "failed",
-            message=f"Visualizations created: {len(uploaded_paths)} charts uploaded to MinIO",
+            message=f"Visualizations created: {len(uploaded_paths)} charts uploaded to MinIO" + outcome_note(outcomes),
             code_executed=code,
             code_output=exec_result["stdout"],
             error_message=exec_result["stderr"],
             duration_seconds=round(time.time() - start, 2),
-            output_data={"chart_paths": uploaded_paths, "findings_count": len(new_findings)},
+            output_data={"chart_paths": uploaded_paths, "findings_count": len(new_findings), **step_data(outcomes)},
         )
 
         return {
@@ -143,6 +172,7 @@ def visualizer_node(state: AnalysisState) -> AnalysisState:
             "current_agent": "reporter",
             "step_records": state.get("step_records", []) + [step],
             "error_count": state.get("error_count", 0) + (0 if exec_result["success"] else 1),
+            **state_update(state, outcomes),
         }
 
     except Exception as e:
@@ -159,4 +189,5 @@ def visualizer_node(state: AnalysisState) -> AnalysisState:
             "current_agent": "reporter",
             "error_count": state.get("error_count", 0) + 1,
             "step_records": state.get("step_records", []) + [step],
+            **state_update(state, failed_outcomes(directives, agent_name, str(e))),
         }

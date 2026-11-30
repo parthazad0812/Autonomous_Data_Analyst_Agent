@@ -57,6 +57,7 @@ def profiler_node(state: AnalysisState) -> AnalysisState:
                 session_id=session_id,
                 charts_dir=charts_dir,
                 timeout=120,
+                dataset_filename=state.get("dataset_filename"),
             )
 
             if exec_result["success"]:

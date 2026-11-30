@@ -41,3 +41,4 @@ class UploadResponse(BaseModel):
     dataset_size_bytes: int
     profile: DatasetProfile
     message: str = "Dataset uploaded and profiled successfully"
+    analysis_directives: dict[str, Any] | None = None   # interpreted method requests, when any were given

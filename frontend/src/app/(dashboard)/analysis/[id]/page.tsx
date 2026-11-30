@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft, Brain, Clock, CheckCircle2, XCircle, Loader2,
   Database, Zap, BarChart3, FileText, Code2, ImageIcon, 
-  ExternalLink, Download, Play, Terminal
+  ExternalLink, Download, Play, Terminal, ListChecks
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAnalysisStream } from "@/hooks/use-analysis-stream";
@@ -15,6 +15,9 @@ import { ChartGrid } from "@/components/chart-renderer";
 import { ReportViewer } from "@/components/report-viewer";
 import { FindingCard } from "@/components/finding-card";
 import { SkeletonAnalysisPage } from "@/components/skeleton";
+import { DirectivePanel } from "@/components/directive-panel";
+import { directivesApi } from "@/lib/directives";
+import type { DirectivesDoc } from "@/types/directives";
 import { motion, AnimatePresence } from "framer-motion";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -231,9 +234,11 @@ export default function AnalysisDetailPage() {
   const [report, setReport] = useState<string | null>(null);
   const [charts, setCharts] = useState<Array<{ url: string; path: string }>>([]);
   const [streamEvents, setStreamEvents] = useState<StreamEvent[]>([]);
+  const [directives, setDirectives] = useState<DirectivesDoc | null>(null);
+  const requestedCount = directives?.directives.length ?? 0;
   
   // View mode for right pane
-  const [viewMode, setViewMode] = useState<"findings" | "report" | "charts">("report");
+  const [viewMode, setViewMode] = useState<"findings" | "report" | "charts" | "requested">("report");
   const [pdfLoading, setPdfLoading] = useState(false);
 
   const isRunning = session?.status === "running";
@@ -245,18 +250,24 @@ export default function AnalysisDetailPage() {
     setSession(r.data);
   }, [id]);
 
+  const loadDirectives = useCallback(async () => {
+    if (!id) return;
+    try { const r = await directivesApi.get(id); setDirectives(r.data); } catch {}
+  }, [id]);
+
   const loadResults = useCallback(async () => {
     if (!id) return;
+    await loadDirectives();
     try { const r = await api.get(`/analysis/${id}/steps`); setSteps(r.data); } catch {}
     try { const r = await api.get(`/analysis/${id}/findings`); setFindings(r.data); } catch {}
     try { const r = await api.get(`/analysis/${id}/report`); setReport(r.data.report_markdown); } catch {}
     try { const r = await api.get(`/analysis/${id}/charts`); setCharts(r.data); } catch {}
-  }, [id]);
+  }, [id, loadDirectives]);
 
   useEffect(() => {
     if (!id) return;
-    loadStatus().finally(() => setLoading(false));
-  }, [id, loadStatus]);
+    Promise.all([loadStatus(), loadDirectives()]).finally(() => setLoading(false));
+  }, [id, loadStatus, loadDirectives]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -417,6 +428,7 @@ export default function AnalysisDetailPage() {
                  { id: "report", label: "Final Report", icon: FileText, show: session.has_report || session.status === "completed" },
                  { id: "findings", label: `Findings (${session.findings_count})`, icon: BarChart3, show: session.findings_count > 0 },
                  { id: "charts", label: `Charts (${charts.length})`, icon: ImageIcon, show: charts.length > 0 },
+                 { id: "requested", label: `Requested (${requestedCount})`, icon: ListChecks, show: requestedCount > 0 },
                ].filter(t => t.show).map(t => (
                  <button
                    key={t.id}
@@ -471,6 +483,10 @@ export default function AnalysisDetailPage() {
                  </div>
                )}
 
+               {viewMode === "requested" && directives && (
+                 <DirectivePanel sessionId={id ?? ""} doc={directives} mode="results" />
+               )}
+
                {viewMode === "charts" && (
                  <ChartGrid
                    charts={charts.map(c => ({
@@ -484,7 +500,7 @@ export default function AnalysisDetailPage() {
         </div>
       ) : (
          /* ── Pending State Hero ── */
-         <div className="flex-1 flex flex-col items-center justify-center text-center">
+         <div className="flex-1 flex flex-col items-center justify-center text-center py-8">
             <div className="w-28 h-28 rounded-3xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-center mb-8 shadow-2xl shadow-black/50">
                <Brain className="w-14 h-14 text-white/40" />
             </div>
@@ -492,6 +508,11 @@ export default function AnalysisDetailPage() {
             <p className="text-white/50 text-sm max-w-md mx-auto mb-10 leading-relaxed font-medium">
                The pipeline is ready. Click "Start Pipeline" to unleash the 6-agent system on your dataset. You will see real-time updates as they explore, test, and visualize the data.
             </p>
+            {directives && id && (
+               <div className="w-full max-w-2xl text-left bg-white/[0.02] border border-white/[0.06] rounded-2xl p-6">
+                 <DirectivePanel sessionId={id} doc={directives} mode="review" onUpdated={setDirectives} />
+               </div>
+            )}
          </div>
       )}
     </div>

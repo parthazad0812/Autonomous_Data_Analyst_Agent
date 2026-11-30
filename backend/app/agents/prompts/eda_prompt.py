@@ -12,6 +12,7 @@ Available: pandas (pd), numpy (np), scipy.stats, sklearn (PCA, IsolationForest, 
 
 CODE GENERATION RULES:
 - `df` is already loaded
+- NEVER create synthetic, dummy or example data, and never reassign `df` from literal values: if something fails, let it raise
 - Each analysis should print clearly labeled results
 - Handle edge cases: too few unique values, too many NaNs, single-column datasets
 - At the end, print: print("FINDINGS_JSON:" + json.dumps(findings_list))

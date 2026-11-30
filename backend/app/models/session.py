@@ -26,6 +26,8 @@ class AnalysisSession(Base):
 
     user_query: Mapped[str | None] = mapped_column(Text, nullable=True)
     analysis_plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # User-directed analysis: requested methods, their interpretation and verified outcomes
+    analysis_directives: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

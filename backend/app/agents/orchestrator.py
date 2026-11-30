@@ -9,6 +9,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.state import AnalysisState
 from app.agents.llm_client import get_llm
+from app.agents.directives.prompting import orchestrator_note
 from app.agents.utils import make_step_record, extract_text_from_response
 from app.agents.prompts.orchestrator_prompt import ORCHESTRATOR_SYSTEM, ORCHESTRATOR_USER_TEMPLATE
 
@@ -35,7 +36,7 @@ def orchestrator_node(state: AnalysisState) -> AnalysisState:
             profile_summary=profile_summary,
             user_query=state.get("user_query", "Perform a comprehensive analysis"),
             dataset_filename=state.get("dataset_filename", "dataset"),
-        )
+        ) + orchestrator_note(state.get("directives"))
 
         llm = get_llm(light=True)  # simple JSON plan: lighter model, separate quota
         response = llm.invoke([

@@ -30,6 +30,7 @@ from app.agents.tools.data_tools import (
     cleanup_temp_files,
 )
 from app.api.websocket import publish_event_sync
+from app.agents.directives.compliance import merge_outcomes, summarize
 
 
 # ── WebSocket publish ─────────────────────────────────────────────────────────
@@ -104,6 +105,7 @@ def _load_session(session_id: str):
             "dataset_rows": session.dataset_rows,
             "dataset_columns": session.dataset_columns,
             "user_query": session.user_query,
+            "analysis_directives": session.analysis_directives,
         }
     finally:
         db.close()
@@ -186,16 +188,20 @@ def _persist_report(session_id: str, markdown: str, chart_paths: list):
     _db_retry(_run)
 
 
-def _finalise_session(session_id: str, analysis_plan: dict, status: str = "completed"):
+def _finalise_session(session_id: str, analysis_plan: dict, status: str = "completed",
+                      directives_doc: dict | None = None):
     """Open a fresh session, mark session completed (or failed), commit, close."""
     def _run():
         db = SessionLocal()
         try:
-            db.query(AnalysisSession).filter(AnalysisSession.id == session_id).update({
+            values = {
                 "status": status,
                 "completed_at": datetime.now(timezone.utc),
                 "analysis_plan": analysis_plan,
-            })
+            }
+            if directives_doc is not None:
+                values["analysis_directives"] = directives_doc
+            db.query(AnalysisSession).filter(AnalysisSession.id == session_id).update(values)
             db.commit()
         except Exception:
             db.rollback()
@@ -211,6 +217,16 @@ ANALYSIS_AGENTS = {"profiler", "eda", "statistician", "visualizer"}
 def _any_analysis_step_succeeded(steps: list[dict]) -> bool:
     """True if at least one data-analysis agent (not just planning/reporting) completed."""
     return any(s.get("agent_name") in ANALYSIS_AGENTS and s.get("status") == "completed" for s in steps)
+
+
+def _directives_result(doc: dict | None, final_state: dict) -> dict | None:
+    """The stored directives document updated with the run's verified outcomes (None if no directives)."""
+    if not doc or not doc.get("directives"):
+        return None
+    directives = merge_outcomes(final_state.get("directives") or doc["directives"],
+                                final_state.get("directive_outcomes") or [])
+    return {**doc, "directives": directives, "summary": summarize(directives),
+            "completed_at": datetime.now(timezone.utc).isoformat()}
 
 
 def _fail_session(session_id: str):
@@ -305,6 +321,11 @@ def run_analysis(session_id: str) -> None:
             "_local_dataset_path": local_dataset_path,
             "_charts_dir": charts_dir,
         }
+        directives_doc = session.get("analysis_directives") or {}
+        if directives_doc.get("directives"):
+            initial_state["directives"] = directives_doc["directives"]
+            initial_state["directive_scope"] = directives_doc.get("scope", "augment")
+            initial_state["directive_outcomes"] = []
 
         # ── 5. Run the graph ───────────────────────────────────────────────────
         _publish(session_id, "orchestrator", "running", "Planning analysis strategy...")
@@ -346,20 +367,27 @@ def run_analysis(session_id: str) -> None:
         # A run where no analysis step succeeded (e.g. all LLM providers unavailable)
         # is a failure, even though a plan and a fallback report were written.
         steps = final_state.get("step_records", [])
+        directives_result = _directives_result(directives_doc, final_state)
         if steps and not _any_analysis_step_succeeded(steps):
-            _finalise_session(session_id, final_state.get("analysis_plan", {}), status="failed")
+            _finalise_session(session_id, final_state.get("analysis_plan", {}), status="failed",
+                              directives_doc=directives_result)
             errors = {s.get("error_message", "")[:200] for s in steps if s.get("error_message")}
             _publish(session_id, "orchestrator", "failed",
                      "Analysis failed: no analysis step succeeded. " + " | ".join(errors))
             return
 
-        _finalise_session(session_id, final_state.get("analysis_plan", {}))
+        _finalise_session(session_id, final_state.get("analysis_plan", {}), directives_doc=directives_result)
 
+        requested = ""
+        if directives_result:
+            summary = directives_result["summary"]
+            requested = f" Requested analyses: {summary.get('fulfilled', 0)} of {summary['total']} fulfilled."
         _publish(session_id, "reporter", "completed",
                  f"Analysis complete! {len(final_state.get('findings', []))} findings, "
-                 f"{len(final_state.get('chart_paths', []))} charts, report ready.",
+                 f"{len(final_state.get('chart_paths', []))} charts, report ready." + requested,
                  {"findings_count": len(final_state.get("findings", [])),
-                  "chart_count": len(final_state.get("chart_paths", []))})
+                  "chart_count": len(final_state.get("chart_paths", [])),
+                  **({"directives_summary": directives_result["summary"]} if directives_result else {})})
 
     except Exception as e:
         _publish(session_id, "orchestrator", "failed", f"Analysis pipeline failed: {str(e)}")

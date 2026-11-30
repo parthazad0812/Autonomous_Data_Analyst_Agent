@@ -23,6 +23,7 @@ DESIGN RULES:
 
 AVAILABLE: matplotlib (plt), seaborn (sns), pandas (pd), numpy (np)
 `df` is already loaded. `save_chart` and `save_plotly` functions are available.
+NEVER create synthetic, dummy or example data, and never reassign `df` from literal values: if something fails, let it raise.
 
 For each chart you create, add its metadata to findings:
 print("FINDINGS_JSON:" + json.dumps(findings_list))

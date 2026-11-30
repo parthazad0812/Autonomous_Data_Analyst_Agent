@@ -63,3 +63,8 @@ class AnalysisState(TypedDict):
     # ── Internal local paths (injected by service) ────────────────────────────
     _local_dataset_path: str
     _charts_dir: str
+
+    # ── User-directed analysis (optional; absent or empty = default behaviour) ─
+    directives: list[dict]          # validated directives, including rejected ones
+    directive_scope: str            # augment | only
+    directive_outcomes: list[dict]  # verified outcome per executed directive

@@ -18,10 +18,12 @@ def test_analysis_graph_is_unchanged():
 
 def test_analysis_state_schema_is_unchanged():
     from app.agents.state import AnalysisState
+    # The three directive keys belong to user-directed analysis (an analysis-pipeline feature), not to Code Studio.
     assert set(AnalysisState.__annotations__) == {
         "session_id", "user_query", "dataset_filename", "dataset_minio_path", "dataset_profile", "analysis_plan",
         "findings", "chart_paths", "report_markdown", "step_records", "error_count", "current_agent",
-        "total_llm_tokens", "total_llm_cost", "_local_dataset_path", "_charts_dir"}
+        "total_llm_tokens", "total_llm_cost", "_local_dataset_path", "_charts_dir",
+        "directives", "directive_scope", "directive_outcomes"}
 
 
 def test_existing_routes_still_registered():

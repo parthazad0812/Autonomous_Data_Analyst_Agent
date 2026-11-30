@@ -6,6 +6,7 @@ to a temp directory.
 
 import ast
 import os
+import shutil
 import sys
 import json
 import time
@@ -144,12 +145,32 @@ def _strip_helper_redefinitions(code: str) -> str:
     return ast.unparse(tree)
 
 
+def _place_dataset_copy(dataset_local_path: str, dataset_filename: str | None, work_dir: str) -> str | None:
+    """
+    Generated code often re-reads the dataset by the file name it was shown (e.g. "sales.csv")
+    instead of using the preloaded `df`. Put a copy under that name in the working directory,
+    so the read finds the real data instead of falling into a made-up "dummy data" branch.
+    """
+    name = os.path.basename(dataset_filename or "")
+    if not name or not dataset_local_path or not os.path.isfile(dataset_local_path):
+        return None
+    if os.path.splitext(name)[1].lower() != os.path.splitext(dataset_local_path)[1].lower():
+        return None
+    dest = os.path.join(work_dir, name)
+    try:
+        shutil.copyfile(dataset_local_path, dest)
+    except OSError:
+        return None
+    return dest
+
+
 def execute_python(
     code: str,
     dataset_local_path: str,
     session_id: str,
     charts_dir: str,
     timeout: int = 120,
+    dataset_filename: str | None = None,
 ) -> dict:
     """
     Execute AI-generated Python code safely in a subprocess.
@@ -164,6 +185,7 @@ def execute_python(
         }
     """
     os.makedirs(charts_dir, exist_ok=True)
+    dataset_copy = _place_dataset_copy(dataset_local_path, dataset_filename, charts_dir)
 
     # Build the full script with preamble
     preamble = textwrap.dedent(_PREAMBLE_TEMPLATE.format(
@@ -204,6 +226,8 @@ def execute_python(
                 if f.endswith((".png", ".json"))
             ]
             chart_files += [str(p) for p in Path(charts_dir).rglob("*.png") if p.parent != Path(charts_dir)]
+            if dataset_copy:  # a .json dataset copy is not a chart
+                chart_files = [f for f in chart_files if os.path.abspath(f) != os.path.abspath(dataset_copy)]
 
         return {
             "success": result.returncode == 0,
@@ -230,7 +254,9 @@ def execute_python(
             "chart_files": [],
         }
     finally:
-        try:
-            os.unlink(script_path)
-        except OSError:
-            pass
+        for path in (script_path, dataset_copy):
+            try:
+                if path:
+                    os.unlink(path)
+            except OSError:
+                pass
