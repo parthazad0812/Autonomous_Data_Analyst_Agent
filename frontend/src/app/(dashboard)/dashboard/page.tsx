@@ -10,6 +10,9 @@ import { auth } from "@/lib/auth";
 import { AnalysisSession } from "@/types/session";
 import { toast } from "@/hooks/use-toast";
 import { SkeletonCard } from "@/components/skeleton";
+import { DirectiveEditor } from "@/components/directive-editor";
+import { appendRequests } from "@/lib/directives";
+import { EMPTY_REQUESTS, type DirectivesDoc, type MethodRequests } from "@/types/directives";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface Profile {
@@ -29,6 +32,7 @@ interface UploadResult {
   session_id: string;
   dataset_filename: string;
   profile: Profile;
+  analysis_directives?: DirectivesDoc | null;
 }
 
 const STATUS_CONFIG = {
@@ -51,6 +55,7 @@ export default function DashboardPage() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [query, setQuery] = useState("");
+  const [requests, setRequests] = useState<MethodRequests>(EMPTY_REQUESTS);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null);
@@ -92,6 +97,7 @@ export default function DashboardPage() {
       const formData = new FormData();
       formData.append("file", selectedFile);
       if (query.trim()) formData.append("query", query.trim());
+      appendRequests(formData, requests);
 
       const progressInterval = setInterval(() => {
         setUploadProgress((p) => Math.min(p + 8, 85));
@@ -178,6 +184,8 @@ export default function DashboardPage() {
                     className="input-field resize-none"
                   />
                 </div>
+
+                <DirectiveEditor value={requests} onChange={setRequests} />
 
                 {uploadError && (
                   <div className="rounded-xl px-5 py-4 text-sm text-red-400 bg-red-500/10 border border-red-500/20 font-medium flex items-start gap-3">
@@ -271,6 +279,16 @@ export default function DashboardPage() {
             <div>
               <h2 className="text-lg font-bold text-white mb-1">Data Profile</h2>
               <p className="text-sm text-white/40">{uploadResult.dataset_filename}</p>
+              {uploadResult.analysis_directives && uploadResult.analysis_directives.directives.length > 0 && (
+                <p className="text-xs text-white/55 mt-2" data-testid="upload-directives-summary">
+                  {uploadResult.analysis_directives.directives.length} requested method
+                  {uploadResult.analysis_directives.directives.length === 1 ? "" : "s"} understood
+                  {(() => {
+                    const rejected = uploadResult.analysis_directives.directives.filter(d => d.validation === "rejected").length;
+                    return rejected ? `, ${rejected} rejected` : "";
+                  })()} — review them on the next page before starting.
+                </p>
+              )}
             </div>
             <button
               onClick={() => router.push(`/analysis/${uploadResult.session_id}`)}

@@ -27,6 +27,9 @@ from app.api.dependencies import get_current_user
 from app.services.analysis_service import run_analysis
 from app.services.report_service import generate_pdf
 from app.services.minio_service import get_presigned_url, list_session_charts
+from app.services.directive_service import EDITABLE_STATUSES, document_view, reinterpret
+from app.schemas.directives import DirectivesDocOut, DirectivesIn
+from app.agents.directives.parser import clean_inputs
 from app.core.logging import get_logger
 
 log = get_logger(__name__)
@@ -189,6 +192,44 @@ def start_analysis(
         status="running",
         message="Analysis pipeline started. Connect to WebSocket for live updates.",
     )
+
+
+@router.get("/{session_id}/directives", response_model=DirectivesDocOut)
+def get_directives(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The user's requested analyses: how they were interpreted, and (after a run) their verified outcome."""
+    session = _get_session_or_404(session_id, db, current_user)
+    return document_view(session)
+
+
+@router.put("/{session_id}/directives", response_model=DirectivesDocOut)
+def update_directives(
+    session_id: str,
+    body: DirectivesIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Edit and re-interpret requested analyses before the analysis starts."""
+    session = _get_session_or_404(session_id, db, current_user)
+    if session.status not in EDITABLE_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Requested analyses can only be changed before the analysis runs (status is '{session.status}').",
+        )
+    if body.query is not None:
+        session.user_query = body.query.strip() or None
+    inputs = clean_inputs(session.user_query, body.eda_methods, body.stat_tests, body.charts)
+    try:
+        session.analysis_directives = reinterpret(session, inputs, body.scope)
+    except Exception as exc:
+        log.warning("Could not re-interpret directives", session_id=session_id, error=str(exc))
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Could not read the dataset to check the requests. Please try again.") from exc
+    db.commit()
+    return document_view(session)
 
 
 @router.get("/{session_id}/status")

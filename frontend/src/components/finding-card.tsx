@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, AlertTriangle, TrendingUp, BarChart3, Database, Zap } from "lucide-react";
+import { CheckCircle2, AlertTriangle, TrendingUp, BarChart3, Database, Zap, ListChecks, Ban } from "lucide-react";
 
 interface FindingCardProps {
   id: string;
@@ -23,6 +23,7 @@ const TYPE_CONFIG: Record<string, { icon: typeof CheckCircle2; color: string; la
   hypothesis:     { icon: CheckCircle2, color: "hsl(142 76% 50%)", label: "Hypothesis" },
   visualization:  { icon: BarChart3, color: "hsl(280 70% 65%)", label: "Chart" },
   cluster:        { icon: Database, color: "hsl(196 80% 55%)", label: "Cluster" },
+  directive_not_performed: { icon: Ban, color: "hsl(25 95% 60%)", label: "Requested — not performed" },
 };
 
 const CONFIDENCE_COLORS = {
@@ -37,9 +38,10 @@ export function FindingCard(props: FindingCardProps) {
   const TypeIcon = typeCfg.icon;
 
   // Extract key evidence values
+  const directiveId = typeof props.evidence?.directive_id === "string" ? props.evidence.directive_id : null;
   const evidenceEntries = props.evidence
     ? Object.entries(props.evidence)
-        .filter(([k]) => !["agent_name", "chart_id"].includes(k))
+        .filter(([k]) => !["agent_name", "chart_id", "directive_id"].includes(k))
         .slice(0, 4)
     : [];
 
@@ -56,6 +58,12 @@ export function FindingCard(props: FindingCardProps) {
           <div className="min-w-0">
             <p className="text-sm font-semibold text-white leading-tight">{props.title}</p>
             <span className="text-xs mt-0.5" style={{ color: typeCfg.color }}>{typeCfg.label}</span>
+            {directiveId && (
+              <span className="ml-2 inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md"
+                style={{ background: "rgba(139,92,246,.15)", color: "#C4B5FD" }} title="You asked for this analysis">
+                <ListChecks className="w-3 h-3" /> Requested · {directiveId}
+              </span>
+            )}
           </div>
         </div>
         {props.confidence && (

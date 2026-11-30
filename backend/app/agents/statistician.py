@@ -11,6 +11,8 @@ from app.agents.llm_client import get_llm
 from app.agents.utils import make_step_record, parse_findings_from_output, normalise_finding, extract_code_block, summarise_findings, extract_text_from_response
 from app.agents.prompts.stats_prompt import STATS_SYSTEM, STATS_USER_TEMPLATE
 from app.agents.tools.code_executor import execute_python
+from app.agents.directives.compliance import enforce, failed_outcomes, outcome_note, state_update, step_data
+from app.agents.directives.prompting import directives_for, required_block
 
 
 def statistician_node(state: AnalysisState) -> AnalysisState:
@@ -23,19 +25,25 @@ def statistician_node(state: AnalysisState) -> AnalysisState:
     dataset_path = state.get("_local_dataset_path", "")
     charts_dir = state.get("_charts_dir", "")
     session_id = state["session_id"]
+    directives = state.get("directives") or []
+    scope = state.get("directive_scope", "augment")
+    requested = directives_for(directives, agent_name)
 
     # Extract hypotheses from EDA findings
     eda_findings = [f for f in state.get("findings", []) if f["agent_name"] == "eda"]
     hypotheses = [f.get("hypothesis", "") for f in eda_findings if f.get("hypothesis")]
     eda_summary = summarise_findings(eda_findings, max_chars=2000)
 
-    # Skip if no numeric columns or no hypotheses
-    if not profile.get("numeric_cols") and not hypotheses:
+    # Skip if no numeric columns or no hypotheses (unless the user requested specific tests),
+    # or when only requested analyses were asked for and none are statistical
+    only_mode_skip = scope == "only" and bool(directives) and not requested
+    if only_mode_skip or (not profile.get("numeric_cols") and not hypotheses and not requested):
         step = make_step_record(
             agent_name=agent_name,
             step_index=step_index,
             status="skipped",
-            message="No numeric columns or hypotheses to test",
+            message=("Skipped: only the requested analyses were asked for, and none are statistical tests"
+                     if only_mode_skip else "No numeric columns or hypotheses to test"),
             duration_seconds=0.0,
         )
         return {
@@ -54,7 +62,7 @@ def statistician_node(state: AnalysisState) -> AnalysisState:
             hypotheses="\n".join(f"- {h}" for h in hypotheses[:5]) or "No explicit hypotheses; test main relationships.",
             eda_summary=eda_summary or "No EDA findings yet.",
             user_query=state.get("user_query", ""),
-        )
+        ) + required_block(directives, agent_name, scope)
 
         llm = get_llm()
         messages = [
@@ -92,19 +100,29 @@ def statistician_node(state: AnalysisState) -> AnalysisState:
                 )
                 messages.append(HumanMessage(content=fix_prompt))
 
-        raw_findings = parse_findings_from_output(exec_result["stdout"])
-        new_findings = [normalise_finding(f, agent_name, i + 1) for i, f in enumerate(raw_findings)]
+        enforced = enforce(
+            agent=agent_name, directives=directives, llm=llm, messages=messages,
+            response=response, code=code, exec_result=exec_result,
+            execute=lambda c: execute_python(
+                code=c, dataset_local_path=dataset_path, session_id=session_id, charts_dir=charts_dir,
+                timeout=180,
+            ),
+            parse=lambda r: [normalise_finding(f, agent_name, i + 1)
+                             for i, f in enumerate(parse_findings_from_output(r["stdout"]))],
+        )
+        code, exec_result, new_findings = enforced.code, enforced.exec_result, enforced.findings
+        outcomes = enforced.outcomes
 
         step = make_step_record(
             agent_name=agent_name,
             step_index=step_index,
             status="completed" if exec_result["success"] else "failed",
-            message=f"Statistical tests complete: {len(new_findings)} results",
+            message=f"Statistical tests complete: {len(new_findings)} results" + outcome_note(outcomes),
             code_executed=code,
             code_output=exec_result["stdout"],
             error_message=exec_result["stderr"],
             duration_seconds=round(time.time() - start, 2),
-            output_data={"findings_count": len(new_findings)},
+            output_data={"findings_count": len(new_findings), **step_data(outcomes)},
         )
 
         return {
@@ -113,6 +131,7 @@ def statistician_node(state: AnalysisState) -> AnalysisState:
             "current_agent": "visualizer",
             "step_records": state.get("step_records", []) + [step],
             "error_count": state.get("error_count", 0) + (0 if exec_result["success"] else 1),
+            **state_update(state, outcomes),
         }
 
     except Exception as e:
@@ -129,4 +148,5 @@ def statistician_node(state: AnalysisState) -> AnalysisState:
             "current_agent": "visualizer",
             "error_count": state.get("error_count", 0) + 1,
             "step_records": state.get("step_records", []) + [step],
+            **state_update(state, failed_outcomes(directives, agent_name, str(e))),
         }

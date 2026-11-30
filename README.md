@@ -53,6 +53,37 @@ make frontend
 6. The **Visualizer** generates matplotlib/seaborn charts and saves them to MinIO.
 7. The **Reporter** synthesizes all findings into a final, readable markdown report.
 
+## 🎯 Directing the Analysis (requested methods)
+
+You can name the exact charts, statistical tests and EDA techniques you want — in the goal text
+("show a violin plot of salary by department and run a Mann-Whitney U test of salary by gender at 1%")
+or in the optional **Charts / Statistical tests / EDA techniques** fields on the upload panel.
+
+1. **Interpret** — at upload, a light LLM call (with a keyword fallback) turns each request into a structured
+   *directive*: method, columns, grouping, target and parameters, from a fixed catalog of ~45 methods.
+2. **Validate against your data** — column names are matched to real columns; column types, group counts and
+   parameter ranges are checked. Invalid requests are rejected with a reason and, where possible, an alternative
+   (e.g. *"a t-test compares exactly 2 groups, but `department` has 4 — use One-way ANOVA instead"*).
+   Model-training requests (random forest, XGBoost, …) are out of scope and rejected.
+3. **Review** — before *Start Pipeline*, the analysis page shows "Your requests, as understood"; you can edit
+   and re-check them.
+4. **Execute** — each agent receives only its own requests as a binding *REQUIRED ANALYSES* block and must tag
+   each result with the request id, or explain why it could not be done. Scope is either *requested + standard
+   analysis* (default) or *only what I requested* (agents without a request are skipped).
+5. **Verify** — the executed code is inspected (method call, columns, parameter values) together with the output
+   (tagged finding with the expected statistics, or a saved chart). A missing item gets exactly one repair attempt.
+6. **Report** — a code-generated **Requested Analyses** table (fulfilled / partially fulfilled / unverified /
+   not performed / failed / rejected, with results and reasons) is added to the report and PDF, and the report
+   writer is told never to claim an unfulfilled request.
+
+Uploads without method requests behave exactly as before: identical agent prompts and no extra LLM calls.
+
+| Method | Path (prefix `/api/v1`) | Purpose |
+|---|---|---|
+| POST | `/upload` | optional `eda_methods`, `stat_tests`, `charts` (≤ 2000 chars each), `directive_scope` = `augment` \| `only` |
+| GET | `/analysis/{id}/directives` | interpreted requests, validation and (after the run) verified outcomes |
+| PUT | `/analysis/{id}/directives` | edit and re-interpret before the run (409 once it has started) |
+
 ## 🧪 Code Improvement Studio
 
 A separate feature (sidebar → **Code Studio**, route `/code-studio`) that improves a single uploaded source file

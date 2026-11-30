@@ -267,6 +267,47 @@ def generate_pdf(
             except Exception:
                 return Paragraph("[content could not be rendered]", style)
 
+    s_cell = ps("RCell", fontName="Helvetica", fontSize=8, textColor=BODY, leading=11)
+    s_cell_head = ps("RCellHead", fontName="Helvetica-Bold", fontSize=8, textColor=DARK, leading=11)
+    table_buf: list[str] = []
+
+    def flush_table():
+        """Render buffered Markdown table lines as a table (the header row repeats across pages)."""
+        nonlocal table_buf
+        lines, table_buf = table_buf, []
+        rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in lines]
+        rows = [r for r in rows if not all(re.fullmatch(r":?-{2,}:?", c) for c in r if c)]
+        if not rows:
+            return
+        ncols = max(len(r) for r in rows)
+        rows = [r + [""] * (ncols - len(r)) for r in rows]
+        weights = [min(max(max(len(r[i]) for r in rows), 4), 60) for i in range(ncols)]
+        widths = [W * w / sum(weights) for w in weights]
+        # Every column needs room for its padding and a short word; take that space from the wider columns.
+        min_w = min(40.0, W / ncols)
+        deficit = sum(max(0.0, min_w - w) for w in widths)
+        spare = sum(w - min_w for w in widths if w > min_w)
+        widths = [min_w if w <= min_w else w - deficit * (w - min_w) / spare for w in widths]
+        try:
+            data = [[_safe_paragraph(c, s_cell_head if i == 0 else s_cell) for c in r] for i, r in enumerate(rows)]
+            table = Table(data, colWidths=widths, repeatRows=1)
+            table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef2ff")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, BG_TABLE]),
+                ("GRID", (0, 0), (-1, -1), 0.5, BORDER),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ]))
+            story.append(Spacer(1, 4))
+            story.append(table)
+            story.append(Spacer(1, 8))
+        except Exception:
+            for ln in lines:
+                story.append(_safe_paragraph(ln, s_body))
+
     def try_embed_chart(src: str) -> bool:
         """Try to embed a chart from the chart map into the story. Returns True if successful."""
         if not src:
@@ -292,6 +333,8 @@ def generate_pdf(
 
         # ── Code fence ────────────────────────────────────────────────────────
         if stripped.startswith("```"):
+            if table_buf:
+                flush_table()
             if in_code:
                 flush_code()
             else:
@@ -301,6 +344,13 @@ def generate_pdf(
         if in_code:
             code_buf.append(line)
             continue
+
+        # ── Markdown table rows ───────────────────────────────────────────────
+        if stripped.startswith("|") and stripped.count("|") >= 2:
+            table_buf.append(stripped)
+            continue
+        if table_buf:
+            flush_table()
 
         # ── Horizontal rule ───────────────────────────────────────────────────
         if re.match(r"^-{3,}$|^\*{3,}$|^_{3,}$", stripped):
@@ -358,9 +408,11 @@ def generate_pdf(
         # ── Regular paragraph ─────────────────────────────────────────────────
         story.append(_safe_paragraph(stripped, s_body))
 
-    # Flush any unclosed code block
+    # Flush any unclosed code block / trailing table
     if in_code:
         flush_code()
+    if table_buf:
+        flush_table()
 
     # ── Charts the report text never referenced ───────────────────────────────
     remaining = [p for p in chart_paths if p in chart_map and p not in embedded_paths]

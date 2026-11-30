@@ -33,13 +33,16 @@ def parse_findings_from_output(stdout: str) -> list[dict]:
 
 def normalise_finding(f: dict, agent_name: str, idx: int) -> FindingRecord:
     """Coerce an arbitrary finding dict into a proper FindingRecord."""
+    evidence = f.get("evidence", {})
+    if f.get("directive_id") and isinstance(evidence, dict) and "directive_id" not in evidence:
+        evidence = {**evidence, "directive_id": f["directive_id"]}  # keep the tag if put at top level
     return FindingRecord(
         finding_id=f.get("finding_id", f"{agent_name[:1].upper()}{idx:03d}"),
         agent_name=agent_name,
         finding_type=f.get("type", "profile"),
         title=f.get("title", "Untitled Finding"),
         description=f.get("description", ""),
-        evidence=f.get("evidence", {}),
+        evidence=evidence,
         confidence=f.get("confidence", "medium"),
         hypothesis=f.get("hypothesis", f.get("suggested_hypothesis", "")),
         visualization_path=f.get("visualization_path", f.get("visualization_hint", "")),

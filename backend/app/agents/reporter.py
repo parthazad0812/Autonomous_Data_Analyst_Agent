@@ -13,6 +13,9 @@ from app.agents.state import AnalysisState
 from app.agents.llm_client import get_creative_llm
 from app.agents.utils import make_step_record, summarise_findings, extract_text_from_response
 from app.agents.prompts.report_prompt import REPORT_SYSTEM, REPORT_USER_TEMPLATE
+from app.agents.directives.compliance import NOT_PERFORMED_TYPE, merge_outcomes
+from app.agents.directives.prompting import reporter_note
+from app.agents.directives.report_section import build_section, insert_section
 
 
 def reporter_node(state: AnalysisState) -> AnalysisState:
@@ -22,8 +25,12 @@ def reporter_node(state: AnalysisState) -> AnalysisState:
     step_index = len(state.get("step_records", []))
 
     profile = state.get("dataset_profile", {})
-    all_findings = state.get("findings", [])
+    # "could not perform a requested item" notes are reported in the Requested Analyses section instead
+    all_findings = [f for f in state.get("findings", []) if f["finding_type"] != NOT_PERFORMED_TYPE]
     step_records = state.get("step_records", [])
+    directives = merge_outcomes(state.get("directives") or [], state.get("directive_outcomes") or [])
+    requested_section = build_section(directives, state.get("findings", []))
+    directive_state = {"directives": directives} if directives else {}
 
     # Calculate total analysis duration
     total_duration = sum(s.get("duration_seconds", 0) for s in step_records)
@@ -47,14 +54,14 @@ def reporter_node(state: AnalysisState) -> AnalysisState:
             all_findings_text=_findings_with_evidence(other_findings, max_chars=5000)
                               or "No specific findings were generated.",
             stats_summary=stats_summary or "No statistical tests were run.",
-        )
+        ) + reporter_note(directives)
 
         llm = get_creative_llm()
         response = llm.invoke([
             SystemMessage(content=REPORT_SYSTEM),
             HumanMessage(content=user_msg),
         ])
-        report_md = extract_text_from_response(response.content).strip()
+        report_md = insert_section(extract_text_from_response(response.content).strip(), requested_section)
 
         step = make_step_record(
             agent_name=agent_name,
@@ -71,11 +78,13 @@ def reporter_node(state: AnalysisState) -> AnalysisState:
             "report_markdown": report_md,
             "current_agent": "done",
             "step_records": state.get("step_records", []) + [step],
+            **directive_state,
         }
 
     except Exception as e:
         # Fallback: write a minimal report from findings
-        fallback = _generate_fallback_report(state, all_findings_text, total_duration)
+        fallback = insert_section(_generate_fallback_report(state, all_findings_text, total_duration),
+                                  requested_section)
         step = make_step_record(
             agent_name=agent_name,
             step_index=step_index,
@@ -90,6 +99,7 @@ def reporter_node(state: AnalysisState) -> AnalysisState:
             "current_agent": "done",
             "error_count": state.get("error_count", 0) + 1,
             "step_records": state.get("step_records", []) + [step],
+            **directive_state,
         }
 
 
