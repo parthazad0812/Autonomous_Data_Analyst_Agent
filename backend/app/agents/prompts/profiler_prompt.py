@@ -7,7 +7,7 @@ YOUR TASKS:
 4. PII DETECTION — flag columns that may contain names, emails, phones, SSNs, addresses
 5. INITIAL OBSERVATIONS — note anything unusual, suggest analysis directions
 
-GENERATE PYTHON CODE that performs all the above. The variable `df` is already loaded.
+GENERATE PYTHON CODE that performs all the above. The variable `df` is already loaded. NEVER create synthetic, dummy or example data.
 Available: pandas (pd), numpy (np), scipy.stats
 
 REQUIREMENTS:

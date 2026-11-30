@@ -21,6 +21,7 @@ ASSUMPTION CHECKS (always perform):
 3. Sample size: note if n is too small for reliable inference
 
 IMPORTANT: The variable `df` is already loaded with the full dataset — do NOT load it yourself.
+NEVER create synthetic, dummy or example data, and never reassign `df` from literal values: if something fails, let it raise.
 Do NOT call pd.read_csv(), pd.read_excel(), or any file-loading function. Just use `df` directly.
 AVAILABLE: pandas (pd), numpy (np), scipy.stats, statsmodels
 

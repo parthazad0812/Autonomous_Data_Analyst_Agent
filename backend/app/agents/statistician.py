@@ -85,6 +85,7 @@ def statistician_node(state: AnalysisState) -> AnalysisState:
                 session_id=session_id,
                 charts_dir=charts_dir,
                 timeout=180,
+                dataset_filename=state.get("dataset_filename"),
             )
 
             if exec_result["success"]:
@@ -105,7 +106,7 @@ def statistician_node(state: AnalysisState) -> AnalysisState:
             response=response, code=code, exec_result=exec_result,
             execute=lambda c: execute_python(
                 code=c, dataset_local_path=dataset_path, session_id=session_id, charts_dir=charts_dir,
-                timeout=180,
+                timeout=180, dataset_filename=state.get("dataset_filename"),
             ),
             parse=lambda r: [normalise_finding(f, agent_name, i + 1)
                              for i, f in enumerate(parse_findings_from_output(r["stdout"]))],

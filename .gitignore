@@ -52,3 +52,15 @@ logs/
 
 # Alembic
 # (Keep versions/ tracked in git)
+
+# Test artifacts & generated outputs
+*.pdf
+test_charts/
+*test_results.json
+test_*.csv
+predeployment_test_results.json
+
+
+# Local run outputs and personal notes (kept out of the repository)
+backend/output/
+autonomous_data_agent_crash_course/

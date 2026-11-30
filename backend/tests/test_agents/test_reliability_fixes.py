@@ -174,3 +174,22 @@ def test_session_fails_when_no_analysis_step_succeeds():
                  {"agent_name": "reporter", "status": "completed"}]
     assert not _any_analysis_step_succeeded(plan_only)
     assert _any_analysis_step_succeeded(plan_only + [{"agent_name": "eda", "status": "completed"}])
+
+
+def test_executor_serves_real_dataset_by_its_original_name(tmp_path):
+    """Generated code that re-reads 'sales.csv' must get the real data, never a dummy fallback."""
+    from app.agents.tools.code_executor import execute_python
+    csv = tmp_path / "ada_dataset_123.csv"
+    csv.write_text("a,b\n1,2\n3,4\n5,6\n")
+    charts = tmp_path / "charts"
+    code = (
+        "if os.path.exists('sales.csv'):\n"
+        "    df = pd.read_csv('sales.csv')\n"
+        "else:\n"
+        "    df = pd.DataFrame({'a': [9], 'b': [9]})\n"
+        "print('ROWS', len(df))\n"
+    )
+    res = execute_python(code, str(csv), "s", str(charts), timeout=120, dataset_filename="sales.csv")
+    assert res["success"], res["stderr"]
+    assert "ROWS 3" in res["stdout"]
+    assert not (charts / "sales.csv").exists()  # the copy is removed after the run
