@@ -1,145 +1,371 @@
-# Autonomous Data Analyst Agent 🧠📊
+<div align="center">
 
-An end-to-end, multi-agent AI platform that automates the entire data science lifecycle. Upload any dataset, and watch as a team of specialized AI agents collaborate to profile your data, generate hypotheses, run rigorous statistical tests, create visualizations, and synthesize a comprehensive analytical report.
+# 🧠 Autonomous Data Analyst Agent
 
-## 🚀 Features
+### Upload a dataset. Six AI agents analyse it end to end. Every number comes from code that actually ran.
 
-* **Multi-Agent Orchestration (LangGraph):** A robust state-machine backend featuring specialized agents (Orchestrator, Profiler, EDA, Statistician, Visualizer, and Reporter).
-* **Automated Python Sandbox:** Agents write and execute Pandas, NumPy, and SciPy code in a secure environment to perform actual data analysis—not just LLM guesswork.
-* **Premium Dark UI:** A stunning Next.js frontend featuring glassmorphism, dynamic animations, real-time WebSocket streaming, and a responsive dashboard.
-* **Scalable Infrastructure:** Powered by FastAPI, PostgreSQL (metadata), Redis (caching), and MinIO (S3-compatible object storage for datasets and charts).
-* **One-Click PDF Reports:** Instantly export generated markdown reports into beautifully styled PDFs using ReportLab.
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Open_App-F2A541?style=for-the-badge&logo=vercel&logoColor=black)](https://autonomous-data-analyst-agent-flax.vercel.app)
 
-## 🛠️ Tech Stack
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-0.2-1C3C3C?logo=langchain&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+![Cloudflare R2](https://img.shields.io/badge/Storage-Cloudflare_R2-F38020?logo=cloudflare&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-187_backend_%7C_34_frontend-2A9D8F)
 
-* **Frontend:** Next.js (React), Tailwind CSS, Framer Motion, Lucide Icons
-* **Backend:** Python, FastAPI, LangGraph, LangChain (Google Gemini Flash/Pro)
-* **Infrastructure:** Docker, PostgreSQL, Redis, MinIO
+[Features](#-features) · [How it works](#-how-it-works) · [Requested methods](#-ask-for-exactly-the-analysis-you-need) · [Architecture](#%EF%B8%8F-architecture--deployment) · [Run locally](#-run-it-locally) · [API](#-api) · [Testing](#-testing)
 
-## 🏁 Getting Started
+</div>
+
+---
+
+## 📌 Overview
+
+Most people who collect data — small businesses, NGOs, students — have no one trained to analyse it. General AI chat tools help, but they wait for the right question and can quote numbers they never computed.
+
+**Autonomous Data Analyst Agent** is a web platform where six cooperating AI agents plan, profile, explore, test and visualise an uploaded dataset, then write an illustrated report. The agents **write Python for your specific dataset, run it in a sandbox, repair it when it fails**, and build the report only from real outputs. You can also **name the exact charts, statistical tests and EDA techniques you want** — each request is checked against your data before the run and verified from the executed code afterwards.
+
+> 🌐 **Try it:** [autonomous-data-analyst-agent-flax.vercel.app](https://autonomous-data-analyst-agent-flax.vercel.app)
+
+---
+
+## ✨ Features
+
+| | Feature | What it means |
+|---|---|---|
+| 🤖 | **Six-agent pipeline** | Orchestrator → Profiler → EDA → Statistician → Visualizer → Reporter, compiled as a LangGraph state machine |
+| 🧪 | **Code-grounded results** | Statistics, p-values and effect sizes come from executed pandas / SciPy / statsmodels code, not model guesswork |
+| 🔁 | **Self-repairing execution** | Failed code is sent back to the model with its error trace and retried; one failing step never stops the run |
+| 🎯 | **User-directed analysis** | Request specific methods from a catalogue of 44; each is validated, executed, verified and reported with a status |
+| 📊 | **Charts & reports** | matplotlib / seaborn charts, a Markdown report in the browser and one-click PDF export |
+| 🔍 | **Full transparency** | Every agent step, its generated code, output, duration and model used is stored and viewable |
+| ⚡ | **Resilient LLM layer** | Gemini 3.5 Flash with a separate Flash-Lite planning quota and automatic Groq fallback with a circuit breaker |
+| ☁️ | **Deployed** | Vercel · Render (Docker) · Neon PostgreSQL · Cloudflare R2 |
+| 🛠️ | **Code Improvement Studio** | A separate tool that improves an uploaded source file over three sandboxed, measured iterations |
+
+---
+
+## 🖼️ Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/upload.png" alt="Upload panel with optional fields for charts, statistical tests and EDA techniques" width="100%"><br><sub><b>Upload</b> with optional requested methods</sub></td>
+    <td align="center"><img src="docs/images/requests-review.png" alt="Requests as understood, with invalid requests rejected" width="100%"><br><sub><b>Review</b> requests before the run</sub></td>
+    <td align="center"><img src="docs/images/results.png" alt="Execution history and verified status of each request" width="100%"><br><sub><b>Results</b> with verified statuses</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="3">
+      <img src="docs/images/chart-violin.png" alt="Violin plot of salary by department generated on request" width="45%">
+      &nbsp;
+      <img src="docs/images/chart-kmeans.png" alt="K-means clustering chart generated by the EDA agent" width="45%">
+      <br><sub>Charts produced by the agents during a verified run</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🧠 How it works
+
+```mermaid
+flowchart LR
+    U([📁 Dataset + goal]) --> O[1 · Orchestrator<br/>plans the analysis]
+    O --> P[2 · Profiler<br/>types, missing values, outliers]
+    P --> E[3 · EDA<br/>correlations, distributions, clusters]
+    E --> S[4 · Statistician<br/>tests, assumptions, effect sizes]
+    S --> V[5 · Visualizer<br/>charts matched to findings]
+    V --> R[6 · Reporter<br/>narrative report + PDF]
+    R --> OUT([📄 Report · charts · code])
+```
+
+Every agent follows the same loop, and passes one shared `AnalysisState` to the next:
+
+```mermaid
+flowchart LR
+    A[LLM writes Python<br/>for this dataset] --> B[Sandbox executes<br/>AST checks · timeouts · memory caps]
+    B -->|error| C[Trace sent back<br/>for repair]
+    C --> A
+    B -->|success| D[Findings + code<br/>saved to state]
+```
+
+---
+
+## 🎯 Ask for exactly the analysis you need
+
+Write requests in the goal box — or in the optional **Charts / Statistical tests / EDA techniques** fields — and they become binding, checked requirements instead of hints.
+
+| Agent | Methods | Examples |
+|---|:---:|---|
+| 📐 **Statistician** | 18 | t-tests (independent, Welch, paired, one-sample), Mann-Whitney U, Wilcoxon, ANOVA, Kruskal-Wallis, Tukey HSD, chi-square, Fisher's exact, Pearson / Spearman / Kendall, Shapiro-Wilk, Levene, linear & logistic regression |
+| 🔎 **EDA** | 13 | Correlation matrix, PCA, k-means, DBSCAN, Isolation Forest, IQR & z-score outliers, mutual information, group-by summaries, cross-tabs, seasonal decomposition |
+| 📊 **Visualizer** | 13 | Histogram, KDE, box, violin, scatter (+ regression line), line, bar / horizontal bar, stacked bar, heatmap, pair plot, count plot, area, pie |
+
+**Example requests**
+
+```text
+Statistical tests:  Mann-Whitney U test of price by waterfront at 1% significance; Kruskal-Wallis test of price by condition
+EDA techniques:     K-means with 4 clusters on price_per_sqft, sqft_living and yr_built; IQR outliers on price
+Charts:             Violin plot of price by view; horizontal bar chart of average price by city, top 15
+```
+
+### Every request goes through six stages
+
+```mermaid
+flowchart LR
+    I[Interpret] --> VA[Validate] --> RV[Review] --> EX[Execute] --> VE[Verify] --> RP[Report]
+    VA -->|invalid| RJ[❌ Rejected with a reason<br/>and a suggested alternative]
+```
+
+1. **Interpret** — a light LLM call (with a keyword fallback) turns text into structured requests: method, columns, grouping, target, parameters.
+2. **Validate** — rule-based checks against the real data: column names (typo-tolerant), column types, group counts and parameter ranges.
+   *e.g. "a t-test needs 2 groups but `city` has 44 — use One-way ANOVA instead".*
+3. **Review** — the user sees *"Your requests, as understood"* and can edit them before starting.
+4. **Execute** — each agent receives only its own requests as a mandatory block and must tag each result with the request id.
+5. **Verify** — the executed code is parsed (method call, columns, parameter values) and the output checked; a missing item gets one targeted repair.
+6. **Report** — a **Requested Analyses** table is generated by code, not the LLM, so the report cannot claim work that was not done.
+
+| Status | Meaning |
+|---|---|
+| ✅ Fulfilled | Method call, requested columns/parameters and a tagged result were all found |
+| 🟡 Partially fulfilled | Some evidence found, but not all |
+| ⚪ Done (unverified) | Outside the catalogue; reported as done but cannot be checked automatically |
+| ⏭️ Not performed | The agent explained why it could not run, or did not attempt it |
+| 🔴 Failed | The agent's code failed |
+| ⛔ Rejected | Did not fit the data or was out of scope (e.g. model training) |
+
+> Scope can be **requested + standard analysis** (default) or **only what I requested**. Uploads without requests behave exactly as before — identical prompts, no extra LLM calls.
+
+---
+
+## ☁️ Architecture & deployment
+
+```mermaid
+flowchart TB
+    B[🌐 Browser] -->|HTTPS| V[▲ Vercel<br/>Next.js frontend · CDN]
+    V -->|REST + WSS| R[⚙️ Render · Docker<br/>FastAPI · LangGraph agents · sandbox · PDF]
+    R -->|SQL over SSL| N[(🐘 Neon<br/>PostgreSQL)]
+    R -->|S3 API| C[(☁️ Cloudflare R2<br/>datasets · charts)]
+    R -->|HTTPS| L[🤖 Gemini · Groq<br/>LLM APIs]
+    G[🐙 GitHub main] -.->|auto-deploy| V
+    G -.->|auto-deploy| R
+```
+
+| Platform | Runs | Why |
+|---|---|---|
+| **Vercel** | Next.js frontend | Builds on every push to `main`, global CDN + HTTPS, preview builds for PRs |
+| **Render** | FastAPI backend in Docker: API, WebSocket, agents, sandbox, PDF export | Long-running container for minutes-long analyses; `alembic upgrade head` runs on start-up |
+| **Neon** | Serverless PostgreSQL: users, sessions, steps, findings, reports | Managed, SSL-secured, free tier |
+| **Cloudflare R2** | S3-compatible storage for datasets and chart images | No egress fees; private bucket served through 1-hour signed links |
+| **Gemini / Groq** | Language models | Gemini primary, Groq automatic fallback |
+
+**Logical layers:** Next.js UI → FastAPI service → LangGraph agent layer → data layer (PostgreSQL + S3-compatible storage + optional Redis). Only FastAPI talks to the browser; only the agent layer calls language models. Because R2 speaks the S3 protocol, switching from local MinIO to R2 is configuration only.
+
+> 🩺 Deep health check: `GET /health/ready` reports database, cache and storage status in one call.
+
+---
+
+## 🛠️ Tech stack
+
+| Layer | Technology |
+|---|---|
+| **Frontend** | Next.js 16 · React 19 · TypeScript 5 · Tailwind CSS 4 · react-markdown + rehype-sanitize |
+| **API** | FastAPI 0.115 · Uvicorn · WebSockets · SlowAPI rate limiting · JWT (python-jose, bcrypt) |
+| **Agents** | LangGraph 0.2 · LangChain 0.3 |
+| **LLMs** | Gemini 3.5 Flash / Flash-Lite · Groq `openai/gpt-oss-120b` fallback |
+| **Data science** | pandas 2.2 · NumPy · SciPy 1.14 · statsmodels 0.14 · scikit-learn 1.5 |
+| **Charts & PDF** | matplotlib 3.9 · seaborn 0.13 · ReportLab 4.2 |
+| **Storage** | PostgreSQL 16 · SQLAlchemy 2.0 · Alembic · MinIO / Cloudflare R2 · Redis 7 (optional) |
+| **Quality** | pytest · Vitest · Testing Library · GitHub Actions CI |
+
+---
+
+## 🚀 Run it locally
 
 ### Prerequisites
-* Docker & Docker Compose
-* Node.js 18+
-* Python 3.12+
 
-### 1. Start Infrastructure
-Run the following command to start PostgreSQL, Redis, and MinIO:
+- **Docker** + Docker Compose
+- **Python 3.12**
+- **Node.js 20**
+- A **Gemini API key** (and optionally a **Groq API key** for fallback)
+
+### 1 · Start PostgreSQL, Redis and MinIO
+
 ```bash
-make up
+cd autonomous_data_analyst_agent
+docker compose up -d          # Postgres :5432 · Redis :6379 · MinIO :9000 (console :9001)
 ```
 
-### 2. Backend Setup
-Create a `.env` file from the example and add your Gemini API key.
+### 2 · Configure environment
+
 ```bash
-make install
-make backend
+cp .env.example backend/.env  # then edit backend/.env
 ```
-*(The backend runs on http://localhost:8000)*
 
-### 3. Frontend Setup
-In a new terminal window:
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Language-model access |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `REDIS_URL` | Optional — rate limits and live events fall back to memory if unreachable (use `rediss://` for TLS providers like Upstash) |
+| `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`, `MINIO_SECURE` | S3-compatible storage (MinIO locally, Cloudflare R2 in production) |
+| `JWT_SECRET_KEY` | Token signing secret |
+| `ALLOWED_ORIGINS` | Frontend origin(s) allowed by CORS |
+
+For the frontend, create `frontend/.env.local`:
+
 ```bash
-make frontend
+NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_WS_URL=ws://localhost:8000
 ```
-*(The frontend runs on http://localhost:3000)*
 
-## 💡 How it Works
-1. **Upload** a CSV dataset.
-2. The **Orchestrator** plans the analysis.
-3. The **Profiler** identifies schema, data quality, and distributions.
-4. The **EDA** agent formulates hypotheses.
-5. The **Statistician** validates hypotheses with rigorous statistical tests.
-6. The **Visualizer** generates matplotlib/seaborn charts and saves them to MinIO.
-7. The **Reporter** synthesizes all findings into a final, readable markdown report.
+### 3 · Backend
 
-## 🎯 Directing the Analysis (requested methods)
+```bash
+cd backend
+python -m venv venv
+source venv/bin/activate        # Windows: .\venv\Scripts\Activate
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
 
-You can name the exact charts, statistical tests and EDA techniques you want — in the goal text
-("show a violin plot of salary by department and run a Mann-Whitney U test of salary by gender at 1%")
-or in the optional **Charts / Statistical tests / EDA techniques** fields on the upload panel.
+API docs: **http://localhost:8000/docs**
 
-1. **Interpret** — at upload, a light LLM call (with a keyword fallback) turns each request into a structured
-   *directive*: method, columns, grouping, target and parameters, from a fixed catalog of ~45 methods.
-2. **Validate against your data** — column names are matched to real columns; column types, group counts and
-   parameter ranges are checked. Invalid requests are rejected with a reason and, where possible, an alternative
-   (e.g. *"a t-test compares exactly 2 groups, but `department` has 4 — use One-way ANOVA instead"*).
-   Model-training requests (random forest, XGBoost, …) are out of scope and rejected.
-3. **Review** — before *Start Pipeline*, the analysis page shows "Your requests, as understood"; you can edit
-   and re-check them.
-4. **Execute** — each agent receives only its own requests as a binding *REQUIRED ANALYSES* block and must tag
-   each result with the request id, or explain why it could not be done. Scope is either *requested + standard
-   analysis* (default) or *only what I requested* (agents without a request are skipped).
-5. **Verify** — the executed code is inspected (method call, columns, parameter values) together with the output
-   (tagged finding with the expected statistics, or a saved chart). A missing item gets exactly one repair attempt.
-6. **Report** — a code-generated **Requested Analyses** table (fulfilled / partially fulfilled / unverified /
-   not performed / failed / rejected, with results and reasons) is added to the report and PDF, and the report
-   writer is told never to claim an unfulfilled request.
+### 4 · Frontend
 
-Uploads without method requests behave exactly as before: identical agent prompts and no extra LLM calls.
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-| Method | Path (prefix `/api/v1`) | Purpose |
+Open **http://localhost:3000**, register, upload a CSV and start the analysis.
+
+---
+
+## 🔌 API
+
+All REST routes are prefixed with `/api/v1`. Interactive docs are served at `/docs`.
+
+| Method | Route | Purpose |
 |---|---|---|
-| POST | `/upload` | optional `eda_methods`, `stat_tests`, `charts` (≤ 2000 chars each), `directive_scope` = `augment` \| `only` |
-| GET | `/analysis/{id}/directives` | interpreted requests, validation and (after the run) verified outcomes |
-| PUT | `/analysis/{id}/directives` | edit and re-interpret before the run (409 once it has started) |
+| `POST` | `/auth/register` · `/auth/login` | Create an account / sign in (JWT) |
+| `GET` | `/auth/me` | Current user |
+| `POST` | `/upload` | Upload a dataset; optional `charts`, `stat_tests`, `eda_methods`, `directive_scope` (`augment` \| `only`) |
+| `GET` | `/upload/sessions` · `/upload/sessions/{id}` | List / inspect analysis sessions |
+| `POST` | `/analysis/{id}/start` | Run the six-agent pipeline in the background |
+| `GET` · `PUT` | `/analysis/{id}/directives` | View / edit requested methods (editable until the run starts) |
+| `GET` | `/analysis/{id}/status` · `/steps` · `/findings` | Progress, per-agent steps with code, findings |
+| `GET` | `/analysis/{id}/report` · `/charts` · `/report/pdf` | Report, signed chart URLs, PDF export |
+| `WS` | `/ws/analysis/{id}` | Live progress events |
+| `GET` | `/health` · `/health/ready` | Liveness / deep readiness check |
 
-## 🧪 Code Improvement Studio
+---
 
-A separate feature (sidebar → **Code Studio**, route `/code-studio`) that improves a single uploaded source file
-(`.py`, `.js`, `.mjs`, `.cjs`, `.ts`, ≤ 512 KB / 4000 lines) through **exactly three automatic iterations**, guided by
-your task prompt plus optional **technical** and **analytical methodology** constraints. It has its own LangGraph
-workflow, state, tables, API and WebSocket stream; the six-agent analysis pipeline is not invoked or modified.
+## 🧰 Code Improvement Studio
 
-**Workflow:** validate input → inspect environment → select capabilities → assess original (baseline run) →
-iteration 1 → 2 → 3 → final comparative assessment → adaptive report → finalize.
+A separate tool (sidebar → **Code Studio**) that improves one uploaded source file (`.py`, `.js`, `.ts`, …) through **three automatic iterations** guided by your task prompt and optional technical / analytical constraints.
 
-* **Self-healing validation:** every generated version gets up to 3 sandbox attempts (max 9 per session). Code
-  defects (syntax, runtime error, failing tests, type-check regression, unusable model output) are diagnosed and sent
-  back to the model; unresolved errors are carried into the next iteration as a priority. Environment problems
-  (missing dependency, missing input file, network/filesystem restriction, resource limit) are reported as such and
-  do not consume repair attempts.
-* **Six separate check categories:** syntax · static type check (pyright / `tsc --strict`) · lint (ruff / ESLint) ·
-  the file's own tests (pytest / `node:test`) · runtime execution · analytical correctness (qualitative). A version
-  is "passed" only when syntax, runtime and tests pass and type errors did not increase.
-* **Measured history:** original + 3 versions, per-iteration and overall diffs, measured vs model-described change
-  records, every attempt with stdout/stderr, and a measured metrics table (complexity, lint, type errors, duplication,
-  runtime, peak memory). Unmeasurable values are shown as *unavailable*, never estimated.
-* **Report:** 13-section PDF/Markdown report adapted to the code's domain (data analysis, ML, backend, algorithm,
-  general), with charts drawn from measured data and future recommendations kept separate from implemented changes.
+- Every version is checked for **syntax, type errors, lint, the file's own tests, runtime and analytical correctness**, with up to three self-healing attempts each.
+- Measured history: diffs, metrics (complexity, lint, type errors, runtime, memory) and a domain-adapted PDF report.
+- Untrusted code **only ever runs inside a disposable Docker container** — no network, read-only filesystem, non-root, resource limits. Build it once with `docker build -t ada-code-sandbox:1.0 backend/code_sandbox`. Without Docker, runtime checks are reported as *unavailable* — code is never run on the host.
 
-### Sandbox (required for runtime validation)
+Routes live under `/api/v1/code-improvement` with a live stream at `/ws/code-improvement/{id}`.
 
-Uploaded and generated code is untrusted and **only ever executes inside a disposable Docker container**:
-no network, read-only root filesystem, 256 MB `/tmp`, non-root user, all capabilities dropped,
-`no-new-privileges`, CPU / memory / PID limits, and a fixed pre-installed library allowlist (no installs at runtime).
+---
+
+## 🧪 Testing
 
 ```bash
-# from autonomous_data_analyst_agent/backend — build once (≈1.4 GB)
-docker build -t ada-code-sandbox:1.0 code_sandbox
-alembic upgrade head          # creates the code_improvement_* tables
+cd backend  && pytest tests/ -v     # 187 tests — language-model calls replaced by test doubles
+cd frontend && npm test             # 34 Vitest + Testing Library tests
 ```
 
-If Docker or the image is unavailable, sessions still run, but runtime/type checks are reported as
-**unavailable** and the final status is `execution_unavailable` — code is never run on the host.
+| Suite | Tests | Covers |
+|---|:---:|---|
+| `test_api/` | 13 | Auth, uploads, sessions, analysis endpoints |
+| `test_agents/` | 17 | Each agent, graph wiring, LLM fallback, quota handling, executor hardening |
+| `test_directives/` | 86 | Interpretation, validation, code verification, pipeline integration, directive API |
+| `test_code_improvement/` | 71 | The Code Improvement Studio and its sandbox |
 
-### API
+CI (GitHub Actions) builds the sandbox image, runs the backend tests, the TypeScript check, the frontend tests and the production build, and validates the Docker Compose files on pushes and pull requests to `main`.
 
-| Method | Path (prefix `/api/v1/code-improvement`) | Purpose |
+---
+
+## 📈 Results
+
+| Run | Dataset | Time |
 |---|---|---|
-| POST | `/upload` | multipart `file`, `task_prompt`, `technical_methodology`, `analytical_methodology` |
-| GET | `/sessions`, `/{id}` | list / detail (status, environment, capabilities, metrics) |
-| POST | `/{id}/start` | run the three iterations in the background |
-| GET | `/{id}/iterations`, `/{id}/versions`, `/{id}/history` | attempts & checks, sources, diffs & change records |
-| GET | `/{id}/report`, `/{id}/report/pdf` | report content / PDF download |
-| POST | `/{id}/report/regenerate` | rebuild the report from stored records |
-| GET | `/{id}/download/{original\|v1\|v2\|v3\|final}` | download a version |
-| DELETE | `/{id}` | delete session and artifacts |
-| WS | `/ws/code-improvement/{id}?token=<JWT>` | live events (owner only) |
+| Milestone 2 standard analysis | Sales sample | 1,094 s |
+| **Final standard analysis** | Employees, 240 rows | **61.9 s** (≈18× faster) |
+| Two requested methods only | Employees, 240 rows | 39.0 s |
+| Deployed, 10 requested methods | House prices, 4,600 rows | 143.4 s |
 
-### Tests
+- ✅ **13 / 16** valid method requests verified as fulfilled across end-to-end runs (the 3 misses traced to a missing production dependency, since fixed)
+- ⛔ **4 / 4** deliberately invalid requests rejected with a correct reason
 
-```bash
-cd backend && pytest tests/ -v          # Docker-dependent tests skip automatically without the sandbox image
-cd frontend && npm test                 # Vitest + Testing Library
+---
+
+## 📁 Project structure
+
+```text
+autonomous_data_analyst_agent/
+├── backend/
+│   ├── app/
+│   │   ├── agents/              # six agents, shared state, LangGraph graph, LLM client
+│   │   │   ├── directives/      # catalogue, interpreter, validation, verification, report table
+│   │   │   ├── code_improvement/ # Code Improvement Studio workflow
+│   │   │   ├── prompts/         # system prompt per agent
+│   │   │   └── tools/           # sandboxed code executor
+│   │   ├── api/                 # REST routes + WebSocket managers
+│   │   ├── services/            # analysis orchestration, storage, PDF, directives
+│   │   └── models/ schemas/ db/ # SQLAlchemy models, Pydantic schemas, sessions
+│   ├── alembic/                 # database migrations
+│   ├── code_sandbox/            # Docker sandbox image for Code Studio
+│   └── tests/
+├── frontend/
+│   └── src/
+│       ├── app/                 # (auth) and (dashboard) routes
+│       ├── components/          # upload zone, report viewer, directive editor/panel, charts
+│       ├── hooks/               # WebSocket, auth
+│       └── lib/                 # typed API client
+├── docs/images/                 # README screenshots
+├── docker-compose.yml           # local Postgres, Redis, MinIO
+└── .github/workflows/ci.yml
 ```
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Six-agent autonomous pipeline with sandboxed, self-repairing execution
+- [x] User-directed analysis with validation and verification
+- [x] Cloud deployment (Vercel · Render · Neon · Cloudflare R2)
+- [ ] Stream each agent's progress as soon as it finishes
+- [ ] Job queue so redeploys never interrupt running analyses
+- [ ] Prediction feature — user picks the model and hyperparameters, with held-out evaluation
+- [ ] Accuracy benchmark on synthetic datasets with planted effects
+- [ ] Formal user study
+
+---
+
+## 👥 Team
+
+Built as a capstone project at the **School of Computer Science Engineering and Technology, Bennett University** (Session 2026–27).
+
+| Name | Enrolment |
+|---|---|
+| Adarsh | E23CSEU1189 |
+| Parth | E23CSEU1032 |
+| Abhijeet Singh | E23CSEU1142 |
+
+**Faculty mentor:** Dr. Kaushal Bhardwaj
+
+---
+
+<div align="center">
+
+⭐ **If you find this project useful, consider giving it a star!**
+
+</div>
